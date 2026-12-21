@@ -22,7 +22,6 @@ form{display:flex;margin-top:24px;align-items:stretch}
 form button{margin:0;padding:10px 18px;font-size:14px}
 input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #999;border-radius:0;padding:12px;font-size:16px}
 </style>
-<script defer src="./open.js" data-entry="871441b0a955bf95f64b58747393a19a.bin"></script>
 </head>
 <body>
 <main role="status">
@@ -38,4 +37,130 @@ input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #99
 </form>
 <noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
 </main>
+<script data-entry="17b9b3eac3bae8b46a636bc33c3f5fd9.bin" data-packed="2eaf274c324920352d5a04b17f2db781.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+(async () => {
+  const {entry,packed,start} = document.currentScript.dataset;
+  const fragment = location.hash;
+  const [heading, note, russian, retry] = document.querySelectorAll('main h1, main p, main small, main button');
+  const message = (title, zh, ru, allowRetry = false) => {
+    heading.textContent = title;
+    note.textContent = zh;
+    russian.textContent = ru;
+    retry.hidden = !allowRetry;
+  };
+  retry.onclick = () => location.reload();
+  function checkLink() {
+    if (location.hash === fragment) return;
+    document.body.replaceChildren();
+    location.reload();
+  }
+  window.addEventListener('hashchange', checkLink);
+  window.addEventListener('pageshow', checkLink);
+  const form = document.querySelector('main form');
+  form.onsubmit = event => {
+    event.preventDefault();
+    const field = form.querySelector('input');
+    const match = field.value.trim().match(/(?:^|#)v1\.([A-Za-z0-9_-]{43})(?=$|[?&\s])/);
+    field.value = '';
+    if (!match) return invalid();
+    const next = '#v1.' + match[1];
+    if (next === location.hash) location.reload();
+    else location.replace(next);
+  };
+  const invalid = () => { form.hidden = false; message('专属链接无效', '请检查链接是否完整，或向分享人索取新链接。', 'Проверьте ссылку или запросите новую у отправителя.'); };
+  if (!fragment) { form.hidden = false; return; }
+  if (!/^#v1\.[\w-]{43}$/.test(fragment)) return invalid();
+  if (!window.crypto?.subtle) {
+    message('请在浏览器中打开', '请复制完整链接，使用新版 Safari 或 Chrome 打开。', 'Откройте полную ссылку в обновлённом Safari или Chrome.');
+    return;
+  }
+  message('正在打开…', '', 'Загрузка…');
+  try {
+    const raw = atob(fragment.slice(4).replace(/-/g, '+').replace(/_/g, '/') + '=');
+    if (btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').slice(0,43) !== fragment.slice(4)) return invalid();
+    const key = await crypto.subtle.importKey('raw', Uint8Array.from(raw, c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
+
+    // Versions use random, immutable filenames. Reuse encrypted responses,
+    // not decrypted pixels, and share a single inflight request on slow links.
+    const requests=new Map();
+    const get=(file,priority='auto')=>{
+      if(!/^[a-f0-9]{32}\.bin$/.test(file))throw Error('Invalid asset');
+      if(requests.has(file))return requests.get(file);
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),35000);
+      const job=fetch('./files/'+file,{
+        signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
+        referrerPolicy:'no-referrer',cache:'force-cache',priority
+      }).then(response=>{
+        if(!response.ok)throw Error('File unavailable');
+        return response.arrayBuffer();
+      }).then(bytes=>new Uint8Array(bytes)).finally(()=>clearTimeout(timer));
+      requests.set(file,job);
+      job.catch(()=>requests.delete(file));
+      return job;
+    };
+    async function read(name,file) {
+      const bytes=await get(file);
+      try{
+        return await crypto.subtle.decrypt({
+          name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
+        },key,bytes.subarray(12));
+      }finally{requests.delete(file);}
+    }
+    const compressed=typeof DecompressionStream==='function';
+    // Give the interface the first burst of bandwidth. On higher-latency
+    // links start both large downloads before the first request completes.
+    const shell=get(compressed?packed:entry,'high');
+    let started=false;
+    const warm=()=>{
+      if(started)return;
+      started=true;
+      for(const file of start.split(' '))get(file,'low');
+    };
+    const timer=setTimeout(warm,420);
+    shell.then(()=>{clearTimeout(timer);warm();},()=>clearTimeout(timer));
+    const decoder=new TextDecoder();
+    const json=compressed?await new Response(new Blob([await read('compact',packed)])
+      .stream().pipeThrough(new DecompressionStream('gzip'))).text()
+      :decoder.decode(await read('studio',entry));
+    const payload=JSON.parse(json);
+    if(location.hash!==fragment)return;
+    const {files, media, swatches, variants, quick}=payload;
+    const html = new DOMParser().parseFromString(files['index.html'], 'text/html');
+    // Load only the authenticated, bundled code and styles. The share key stays in the fragment.
+    for (const tag of html.querySelectorAll('link[rel="stylesheet"]')) {
+      const style = html.createElement('style');
+      style.textContent = files[tag.getAttribute('href').slice(2)];
+      tag.replaceWith(style);
+    }
+    const scripts = [...html.querySelectorAll('script[src]')].map(tag => {
+      const code = files[tag.getAttribute('src').slice(2)];
+      tag.remove();
+      return code;
+    });
+    window.localAssets = swatches;
+    window.studioQuick=quick;
+    let gallery;
+    window.readStudioAsset=async name=>{
+      if(name.startsWith('thumbs/')){
+        gallery??=read('gallery',variants.gallery)
+          .then(bytes=>JSON.parse(decoder.decode(bytes)))
+          .catch(error=>{gallery=null;throw error;});
+        try {return (await gallery)[name];} catch { /* fall back to individual assets */ }
+      }
+      return new Blob([await read(name,variants[name]||media[name])],{type:'image/webp'});
+    };
+    document.head.replaceChildren(...html.head.childNodes);
+    document.body.replaceChildren(...html.body.childNodes);
+    for (const code of scripts) {
+      const script = document.createElement('script');
+      script.textContent = code;
+      document.body.append(script);
+    }
+  } catch (error) {
+    if (error.name === 'OperationError') invalid();
+    else message('暂时无法打开', '请检查网络后重试。', 'Проверьте соединение и попробуйте ещё раз.', true);
+  }
+})();
+</script>
 </body></html>
