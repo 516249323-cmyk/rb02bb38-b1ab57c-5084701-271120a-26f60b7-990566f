@@ -49,7 +49,7 @@ form{gap:8px}input{border-radius:9px}
 </form>
 <noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
 </main>
-<script data-entry="f8bccfc0c75bda32584ffdf46c9e94db.bin" data-packed="15cc2372df5c50a5e356e13003d0a6c9.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="243634869935a535514866b4c2affaf0.bin" data-packed="bf8449a0801427793ba7713f6018cee7.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -95,9 +95,15 @@ form{gap:8px}input{border-radius:9px}
   message('正在打开试衣台', '正在连接…', 'Загружаем примерочную…');
   container.classList.add('busy');
   meter.hidden=false;
-  waiting=setTimeout(()=>{retry.hidden=false;},9000);
+  function watchTransfer(){
+    clearTimeout(waiting);
+    retry.hidden=true;
+    waiting=setTimeout(()=>{retry.hidden=false;},9000);
+  }
+  watchTransfer();
   function progress(loaded,size){
     if(!container.isConnected)return;
+    watchTransfer();
     if(size>0){meter.max=size;meter.value=Math.min(size,loaded);}
     else meter.removeAttribute('value');
     note.textContent=size>0 ? '已加载 '+Math.min(100,Math.floor(loaded*100/size))+'%' :
@@ -255,7 +261,10 @@ form{gap:8px}input{border-radius:9px}
     for (const code of scripts)install(code);
   } catch (error) {
     if (error.name === 'OperationError') invalid();
-    else if(navigator.onLine===false)message('网络已断开','恢复网络后，请点重试。','Проверьте соединение и повторите попытку.',true);
+    else if(navigator.onLine===false){
+      message('网络已断开','连接恢复后会自动重试。','Загрузка продолжится при появлении сети.',true);
+      window.addEventListener('online',()=>{if(container.isConnected&&location.hash===fragment)location.reload();},{once:true});
+    }
     else message('暂时无法打开', '请检查网络后重试。', 'Проверьте соединение и попробуйте ещё раз.', true);
   }
 })();
