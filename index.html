@@ -56,9 +56,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="62bec3c9f91c9e0bb5e40cb3063d3949.bin" data-packed="fb21b2c0476fdffc0b0f2ae59644add9.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="46287fe05e1eac4e6f0975b3b52566e9.bin" data-packed="9a0dbe2d25da2b4932c0eb327196ae84.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
-  const {entry,packed} = document.currentScript.dataset;
+  const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
   const [heading, note, russian, retry] = document.querySelectorAll('main h1, main p, main small, main button');
   const container=document.querySelector('main');
@@ -134,7 +134,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     early.hidden=false;
     // A slow but progressing transfer should survive a weak connection.
     // A stalled stream gets one clean retry without using a cached error.
-    const requests=new Map(),decoder=new TextDecoder();
+    const hints=new Map(),requests=new Map(),decoder=new TextDecoder();
     // Cache only verified ciphertext. This remains optional in restricted
     // browsers and never stores a private link or any uploaded material.
     const base=new URL('./',location.href);
@@ -159,8 +159,11 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     }
     // Storage can hang in some embedded browsers. Do not block first paint.
     async function lookup(file){
+      // Offline the cache is the primary source. A busy startup can spend
+      // longer than an online fast-path timeout parsing the editor itself.
+      const limit=navigator.onLine===false?3000:120;
       let timer;
-      try{return await Promise.race([cached(file),new Promise(resolve=>{timer=setTimeout(resolve,120,null);})]);}
+      try{return await Promise.race([cached(file),new Promise(resolve=>{timer=setTimeout(resolve,limit,null);})]);}
       finally{clearTimeout(timer);}
     }
     async function transfer(file,attempt,opening){
@@ -206,7 +209,8 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       const job=(async()=>{
         for(let attempt=0;;attempt++){
           try{
-            const hit=!attempt&&name!=='room'&&await lookup(file);
+            const hit=!attempt&&name!=='room'&&await (hints.get(file)||lookup(file));
+            hints.delete(file);
             const bytes=hit||await transfer(file,attempt,opening);
             if(bytes.length<29)throw Error('Incomplete file');
             const plain=await crypto.subtle.decrypt({
@@ -233,9 +237,19 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
       return JSON.parse(await new Response(stream).text());
     }
+    // Start the initial cache reads during authenticated decompression.
+    // Never fetch an unverified hint: only the authenticated manifest can
+    // authorize using a cached file or sending a media request.
+    const shirt=new URLSearchParams(location.search).get('style')==='shirt';
     let payload;
     if(typeof DecompressionStream==='function'&&Blob.prototype.stream){
-      try{payload=await unzip(await read('compact',packed,true));}
+      try{
+        const compact=await read('compact',packed,true);
+        for(const file of shirt?[]:(start||'').split(' ').slice(0,queue.length?1:2)){
+          if(/^[a-f0-9]{32}\.bin$/.test(file))hints.set(file,lookup(file));
+        }
+        payload=await unzip(compact);
+      }
       catch(error){
         if(error.name==='OperationError')throw error;
         heading.textContent='正在切换到备用版本';
@@ -247,6 +261,18 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     clearTimeout(waiting);
     if(location.hash!==fragment)return;
     const {files, media, swatches, variants, quick}=payload;
+    const opening=new Map();
+    const requested=shirt?['front/photo-shirt.webp']:['front/splitcuff.webp','textiles/sage.webp'];
+    // Yield to the cache/network jobs before parsing and running the UI.
+    // Reuse the same job, even if it finishes before the renderer asks.
+    for(const name of requested){
+      const id=variants[name]||media[name];
+      if(navigator.onLine===false||!id||(!shirt&&!hints.has(id))||(queue.length&&name.startsWith('textiles/')))continue;
+      const first=read(name,id);
+      first.catch(()=>{});
+      opening.set(name,first);
+    }
+    if(opening.size)await Promise.resolve();
     const html = new DOMParser().parseFromString(files['index.html'], 'text/html');
     // Load only the authenticated, bundled code and styles. The share key stays in the fragment.
     for (const tag of html.querySelectorAll('link[rel="stylesheet"]')) {
@@ -296,7 +322,17 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     let gallery;
     window.primeStudioGallery=()=>{
       if(!gallery)gallery=read('gallery',variants.gallery)
-        .then(data=>JSON.parse(decoder.decode(data)))
+        .then(data=>{
+          const bytes=new Uint8Array(data),split=bytes.indexOf(10);
+          if(split<0)return JSON.parse(decoder.decode(data));
+          let offset=split+1;
+          const images={};
+          for(const [name,n] of JSON.parse(decoder.decode(bytes.subarray(0,split)))){
+            images[name]=new Blob([bytes.subarray(offset,offset+n)],{type:'image/webp'});
+            offset+=n;
+          }
+          return images;
+        })
         .catch(()=>{gallery=null;return null;});
     };
     window.readStudioAsset=async name=>{
@@ -304,7 +340,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         const thumbs=await gallery;
         if(thumbs&&thumbs[name])return thumbs[name];
       }
-      return new Blob([await read(name,variants[name]||media[name])],{type:'image/webp'});
+      const job=opening.get(name)||read(name,variants[name]||media[name]);
+      opening.delete(name);
+      return new Blob([await job],{type:'image/webp'});
     };
     // Only the current 2D working set. Do not cache user photos, a
     // decrypted page, the hash, duplicate two-view originals or 3D assets.
@@ -366,6 +404,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     // chooser is still open on iOS. The authenticated app handles decoding.
     for(const child of [...document.body.childNodes])if(child!==pick)child.remove();
     document.body.append(...html.body.childNodes);
+    // Only a boolean crosses into the app before the normal picker handoff.
+    // If there is a photo in the queue, skip the unrelated example textile.
+    window.studioPicked=queue.length>0;
     for (const code of scripts)install(code);
     deliver=()=>{
       if(!queue.length||location.hash!==fragment||document.querySelector('dialog[open]'))return;
