@@ -49,7 +49,7 @@ form{gap:8px}input{border-radius:9px}
 </form>
 <noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
 </main>
-<script data-entry="d2e8ae7878878dfa6ef3662186958f2b.bin" data-packed="2550c9508584e4be703ad5b8d9e9eece.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="64f3adee38395cd17b7dcacb14bd9f77.bin" data-packed="1db0fb84b037ecf93350f3aaedafe126.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -117,6 +117,31 @@ form{gap:8px}input{border-radius:9px}
     // A slow but progressing transfer should survive a weak connection.
     // A stalled stream gets one clean retry without using a cached error.
     const requests=new Map(),decoder=new TextDecoder();
+    // Cache only verified ciphertext. This remains optional in restricted
+    // browsers and never stores a private link or any uploaded material.
+    const base=new URL('./',location.href);
+    const local=Promise.resolve().then(()=>caches.open('monica-offline-v1:'+base.pathname)).catch(()=>null);
+    function cached(file){
+      return local.then(async cache=>{
+        const r=await cache?.match(new URL('files/'+file,base).href);
+        return r?new Uint8Array(await r.arrayBuffer()):null;
+      }).catch(()=>null);
+    }
+    let bootStored;
+    function remember(file,bytes){
+      return local.then(async cache=>{
+        if(!cache)return false;
+        await cache.put(new URL('files/'+file,base).href,
+          new Response(bytes,{headers:{'Content-Type':'application/octet-stream'}}));
+        return true;
+      }).catch(()=>false);
+    }
+    // Storage can hang in some embedded browsers. Do not block first paint.
+    async function lookup(file){
+      let timer;
+      try{return await Promise.race([cached(file),new Promise(resolve=>{timer=setTimeout(resolve,120,null);})]);}
+      finally{clearTimeout(timer);}
+    }
     async function transfer(file,attempt,opening){
       const controller=new AbortController();
       let idle;
@@ -160,11 +185,15 @@ form{gap:8px}input{border-radius:9px}
       const job=(async()=>{
         for(let attempt=0;;attempt++){
           try{
-            const bytes=await transfer(file,attempt,opening);
+            const hit=!attempt&&name!=='room'&&await lookup(file);
+            const bytes=hit||await transfer(file,attempt,opening);
             if(bytes.length<29)throw Error('Incomplete file');
-            return await crypto.subtle.decrypt({
+            const plain=await crypto.subtle.decrypt({
               name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
             },key,bytes.subarray(12));
+            if(opening)bootStored=hit?true:remember(file,bytes);
+            else if(!hit&&name!=='room')remember(file,bytes);
+            return plain;
           }catch(error){
             if(attempt||navigator.onLine===false)throw error;
             if(opening){
@@ -187,7 +216,7 @@ form{gap:8px}input{border-radius:9px}
     if(typeof DecompressionStream==='function'&&Blob.prototype.stream){
       try{payload=await unzip(await read('compact',packed,true));}
       catch(error){
-        if(error.name==='OperationError'||navigator.onLine===false)throw error;
+        if(error.name==='OperationError')throw error;
         heading.textContent='正在切换到备用版本';
         russian.textContent='Загружаем резервную версию…';
         meter.removeAttribute('value');note.textContent='';
@@ -259,6 +288,17 @@ form{gap:8px}input{border-radius:9px}
     document.head.replaceChildren(...html.head.childNodes);
     document.body.replaceChildren(...html.body.childNodes);
     for (const code of scripts)install(code);
+    // An unavailable worker cannot prevent use of the online studio.
+    async function enableOffline(){
+      // A full disk must not replace a previously working offline entry.
+      if(!navigator.serviceWorker||!(await bootStored))return;
+      await navigator.serviceWorker.register(new URL('sw.js',base).href,{scope:base.href,updateViaCache:'none'});
+      const reg=await navigator.serviceWorker.ready;
+      if(reg.scope===base.href)reg.active?.postMessage({
+        type:'monica-ready',entry,packed,files:[...Object.values(media),...Object.values(variants)]
+      });
+    }
+    enableOffline().catch(()=>{});
   } catch (error) {
     if (error.name === 'OperationError') invalid();
     else if(navigator.onLine===false){
