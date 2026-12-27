@@ -11,7 +11,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f8f7;min-height:100svh;display:grid;place-items:center;padding:24px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#111}
-main{max-width:430px;text-align:center;line-height:1.65;text-wrap:balance}
+main{width:100%;max-width:430px;text-align:center;line-height:1.65;text-wrap:balance}
 svg{display:block;margin:0 auto 22px;color:#111;padding:17px}
 h1{font-size:1.4rem;margin:0 0 10px;font-weight:600}
 p{margin:0;color:#474747}
@@ -21,13 +21,25 @@ button{background:#111;color:white;border:none;cursor:pointer;padding:12px 22px;
 form{display:flex;margin-top:24px;align-items:stretch}
 form button{margin:0;padding:10px 18px;font-size:14px}
 input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #999;border-radius:0;padding:12px;font-size:16px}
+#brand{font:21px Georgia,serif;letter-spacing:.12em;color:#193d35;margin-bottom:28px}
+main.busy svg{display:none}
+main.busy h1{font:500 16px/1.6 system-ui;letter-spacing:.02em}
+main.busy p{font-size:13px;color:#56655e;font-variant-numeric:tabular-nums}
+main.busy small{font-size:13px;margin-top:10px}
+progress{width:min(260px,90%);height:4px;accent-color:#183e35;margin:4px auto 10px;display:block;border:none;border-radius:8px;overflow:hidden;background:#e3e7e5}
+progress::-webkit-progress-bar{background:#e3e7e5}
+progress::-webkit-progress-value{background:#183e35}
+button{background:#153e34;border-radius:9px}
+form{gap:8px}input{border-radius:9px}
 </style>
 </head>
 <body>
 <main role="status">
+<div id="brand">MONICA MAGNI</div>
 <svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
 <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
 <h1>请使用专属链接打开</h1>
+<progress hidden></progress>
 <p>请向分享人索取完整链接，包含 # 后面的部分。</p>
 <small lang="ru">Попросите отправителя прислать полную ссылку, включая часть после знака #.</small>
 <button type="button" hidden>重试 · Повторить</button>
@@ -37,12 +49,18 @@ input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #99
 </form>
 <noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
 </main>
-<script data-entry="09097ef7f6261083969900ca42876744.bin" data-packed="825099767c334b0128390672faca2985.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="f8bccfc0c75bda32584ffdf46c9e94db.bin" data-packed="15cc2372df5c50a5e356e13003d0a6c9.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
-  const {entry,packed,start} = document.currentScript.dataset;
+  const {entry,packed} = document.currentScript.dataset;
   const fragment = location.hash;
   const [heading, note, russian, retry] = document.querySelectorAll('main h1, main p, main small, main button');
+  const container=document.querySelector('main');
+  const meter=container.querySelector('progress');
+  let waiting;
   const message = (title, zh, ru, allowRetry = false) => {
+    clearTimeout(waiting);
+    container.classList.remove('busy');
+    meter.hidden=true;
     heading.textContent = title;
     note.textContent = zh;
     russian.textContent = ru;
@@ -51,7 +69,7 @@ input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #99
   retry.onclick = () => location.reload();
   function checkLink() {
     if (location.hash === fragment) return;
-    document.body.replaceChildren();
+    document.body.replaceChildren(container);
     location.reload();
   }
   window.addEventListener('hashchange', checkLink);
@@ -74,56 +92,103 @@ input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #99
     message('请在浏览器中打开', '请复制完整链接，使用新版 Safari 或 Chrome 打开。', 'Откройте полную ссылку в обновлённом Safari или Chrome.');
     return;
   }
-  message('正在打开…', '', 'Загрузка…');
+  message('正在打开试衣台', '正在连接…', 'Загружаем примерочную…');
+  container.classList.add('busy');
+  meter.hidden=false;
+  waiting=setTimeout(()=>{retry.hidden=false;},9000);
+  function progress(loaded,size){
+    if(!container.isConnected)return;
+    if(size>0){meter.max=size;meter.value=Math.min(size,loaded);}
+    else meter.removeAttribute('value');
+    note.textContent=size>0 ? '已加载 '+Math.min(100,Math.floor(loaded*100/size))+'%' :
+      '已加载 '+Math.round(loaded/1024)+' KB';
+  }
   try {
     const raw = atob(fragment.slice(4).replace(/-/g, '+').replace(/_/g, '/') + '=');
     if (btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').slice(0,43) !== fragment.slice(4)) return invalid();
     const key = await crypto.subtle.importKey('raw', Uint8Array.from(raw, c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
 
-    // Versions use random, immutable filenames. Reuse encrypted responses,
-    // not decrypted pixels, and share a single inflight request on slow links.
-    const requests=new Map();
-    const get=(file,priority='auto')=>{
+    // A slow but progressing transfer should survive a weak connection.
+    // A stalled stream gets one clean retry without using a cached error.
+    const requests=new Map(),decoder=new TextDecoder();
+    async function transfer(file,attempt,opening){
+      const controller=new AbortController();
+      let idle;
+      const reset=()=>{
+        clearTimeout(idle);
+        idle=setTimeout(()=>controller.abort(),16000);
+      };
+      reset();
+      const limit=setTimeout(()=>controller.abort(),150000);
+      try{
+        const r=await fetch('./files/'+file,{
+          signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
+          referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening?'high':'auto'
+        });
+        if(!r.ok||r.status===206||/text\/html/i.test(r.headers.get('Content-Type')||''))throw Error('Unavailable');
+        if(!r.body||typeof r.body.getReader!=='function'){
+          clearTimeout(idle);
+          return new Uint8Array(await r.arrayBuffer());
+        }
+        const size=Number(r.headers.get('Content-Length')),reader=r.body.getReader();
+        let length=0;
+        const chunks=[];
+        for(;;){
+          const {done,value}=await reader.read();
+          if(done)break;
+          if(!value.length)continue;
+          reset();
+          length+=value.length;
+          chunks.push(value);
+          if(opening)progress(length,size);
+        }
+        const bytes=new Uint8Array(length);
+        let i=0;
+        for(const part of chunks){bytes.set(part,i);i+=part.length;}
+        return bytes;
+      }finally{clearTimeout(idle);clearTimeout(limit);}
+    }
+    async function read(name,file,opening=false){
       if(!/^[a-f0-9]{32}\.bin$/.test(file))throw Error('Invalid asset');
       if(requests.has(file))return requests.get(file);
-      const controller=new AbortController();
-      const timer=setTimeout(()=>controller.abort(),35000);
-      const job=fetch('./files/'+file,{
-        signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
-        referrerPolicy:'no-referrer',cache:'force-cache',priority
-      }).then(response=>{
-        if(!response.ok)throw Error('File unavailable');
-        return response.arrayBuffer();
-      }).then(bytes=>new Uint8Array(bytes)).finally(()=>clearTimeout(timer));
+      const job=(async()=>{
+        for(let attempt=0;;attempt++){
+          try{
+            const bytes=await transfer(file,attempt,opening);
+            if(bytes.length<29)throw Error('Incomplete file');
+            return await crypto.subtle.decrypt({
+              name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
+            },key,bytes.subarray(12));
+          }catch(error){
+            if(attempt||navigator.onLine===false)throw error;
+            if(opening){
+              heading.textContent='网络不稳定，正在重试';
+              russian.textContent='Повторяем загрузку…';
+              meter.removeAttribute('value');note.textContent='';
+            }
+            await new Promise(resolve=>setTimeout(resolve,450));
+          }
+        }
+      })();
       requests.set(file,job);
-      job.catch(()=>requests.delete(file));
-      return job;
-    };
-    async function read(name,file) {
-      const bytes=await get(file);
-      try{
-        return await crypto.subtle.decrypt({
-          name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
-        },key,bytes.subarray(12));
-      }finally{requests.delete(file);}
+      try{return await job;}finally{requests.delete(file);}
     }
-    const compressed=typeof DecompressionStream==='function';
-    // Give the interface the first burst of bandwidth. On higher-latency
-    // links start both large downloads before the first request completes.
-    const shell=get(compressed?packed:entry,'high');
-    let started=false;
-    const warm=()=>{
-      if(started)return;
-      started=true;
-      for(const file of start.split(' '))get(file,'low');
-    };
-    const timer=setTimeout(warm,420);
-    shell.then(()=>{clearTimeout(timer);warm();},()=>clearTimeout(timer));
-    const decoder=new TextDecoder();
-    const json=compressed?await new Response(new Blob([await read('compact',packed)])
-      .stream().pipeThrough(new DecompressionStream('gzip'))).text()
-      :decoder.decode(await read('studio',entry));
-    const payload=JSON.parse(json);
+    async function unzip(bytes){
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return JSON.parse(await new Response(stream).text());
+    }
+    let payload;
+    if(typeof DecompressionStream==='function'&&Blob.prototype.stream){
+      try{payload=await unzip(await read('compact',packed,true));}
+      catch(error){
+        if(error.name==='OperationError'||navigator.onLine===false)throw error;
+        heading.textContent='正在切换到备用版本';
+        russian.textContent='Загружаем резервную версию…';
+        meter.removeAttribute('value');note.textContent='';
+      }
+    }
+    if(!payload)payload=JSON.parse(decoder.decode(await read('studio',entry,true)));
+    clearTimeout(waiting);
     if(location.hash!==fragment)return;
     const {files, media, swatches, variants, quick}=payload;
     const html = new DOMParser().parseFromString(files['index.html'], 'text/html');
@@ -138,27 +203,59 @@ input{flex:1;width:0;min-width:0;background:#fff;color:#111;border:1px solid #99
       tag.remove();
       return code;
     });
+    const install=code=>{
+      if(!code)return;
+      const script=document.createElement('script');
+      script.textContent=code;
+      document.body.append(script);
+    };
+    // Fetch the unchanged room scripts only when the user asks to open it.
+    if(!files['room-page.js']&&variants.room){
+      const button=html.getElementById('launchRoom');
+      let pending=false;
+      button.addEventListener('click',async event=>{
+        if(window.monicaRoomPage)return;
+        event.stopImmediatePropagation();
+        if(pending)return;
+        pending=true;button.setAttribute('aria-busy','true');
+        const feedback=document.getElementById('toast');
+        const ru=document.documentElement.lang==='ru';
+        feedback.textContent=ru?'Загружаем 3D…':'正在加载 3D…';
+        feedback.hidden=false;
+        try{
+          const modules=await unzip(await read('room',variants.room));
+          for(const file of ['room-engine.js','room-mesh.js','room-view.js','room-page.js'])install(modules[file]);
+          if(!window.monicaRoomPage)throw Error('Room unavailable');
+          feedback.hidden=true;
+          button.click();
+        }catch{
+          feedback.hidden=false;
+          feedback.textContent=ru?'Нажмите 3D ещё раз':'3D 加载失败，请再点一次 3D';
+          setTimeout(()=>{feedback.hidden=true;},4000);
+        }finally{pending=false;button.removeAttribute('aria-busy');}
+      },true);
+    }
     window.localAssets = swatches;
     window.studioQuick=quick;
     let gallery;
+    window.primeStudioGallery=()=>{
+      if(!gallery)gallery=read('gallery',variants.gallery)
+        .then(data=>JSON.parse(decoder.decode(data)))
+        .catch(()=>{gallery=null;return null;});
+    };
     window.readStudioAsset=async name=>{
-      if(name.startsWith('thumbs/')){
-        gallery??=read('gallery',variants.gallery)
-          .then(bytes=>JSON.parse(decoder.decode(bytes)))
-          .catch(error=>{gallery=null;throw error;});
-        try {return (await gallery)[name];} catch { /* fall back to individual assets */ }
+      if(name.startsWith('thumbs/')&&gallery){
+        const thumbs=await gallery;
+        if(thumbs&&thumbs[name])return thumbs[name];
       }
       return new Blob([await read(name,variants[name]||media[name])],{type:'image/webp'});
     };
     document.head.replaceChildren(...html.head.childNodes);
     document.body.replaceChildren(...html.body.childNodes);
-    for (const code of scripts) {
-      const script = document.createElement('script');
-      script.textContent = code;
-      document.body.append(script);
-    }
+    for (const code of scripts)install(code);
   } catch (error) {
     if (error.name === 'OperationError') invalid();
+    else if(navigator.onLine===false)message('网络已断开','恢复网络后，请点重试。','Проверьте соединение и повторите попытку.',true);
     else message('暂时无法打开', '请检查网络后重试。', 'Проверьте соединение и попробуйте ещё раз.', true);
   }
 })();
