@@ -31,6 +31,11 @@ progress::-webkit-progress-bar{background:#e3e7e5}
 progress::-webkit-progress-value{background:#183e35}
 button{background:#153e34;border-radius:9px}
 form{gap:8px}input{border-radius:9px}
+body{background:radial-gradient(ellipse at 50% 33%,#fffefa,#f2eee6);color:#282922}
+#brand{color:#253e34;font:normal clamp(22px,6vw,29px)/1.2 Didot,'Bodoni MT','Times New Roman',serif;letter-spacing:.14em;margin-bottom:36px}
+#brand:after{content:"";display:block;width:24px;border-top:1px solid #b59a77;margin:20px auto 0}
+#startFabric{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;padding:14px 22px;border-radius:6px;font-size:14px;background:#193f36;color:white;margin:24px 0 0;min-width:250px}
+main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 </style>
 </head>
 <body>
@@ -48,18 +53,30 @@ form{gap:8px}input{border-radius:9px}
 <button type="submit">打开 · Открыть</button>
 </form>
 <noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
+<label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
-<script data-entry="64f3adee38395cd17b7dcacb14bd9f77.bin" data-packed="1db0fb84b037ecf93350f3aaedafe126.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
+<script data-entry="8da94cad81c59f3bbda57bc0bb141d56.bin" data-packed="ad8ca512d6b6c33a891fccf016b8b6ea.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed} = document.currentScript.dataset;
   const fragment = location.hash;
   const [heading, note, russian, retry] = document.querySelectorAll('main h1, main p, main small, main button');
   const container=document.querySelector('main');
   const meter=container.querySelector('progress');
+  const early=document.getElementById('startFabric'),pick=document.getElementById('startInput');
+  early.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick.click();}};
+  let queue=[],deliver;
+  pick.onchange=()=>{
+    if(!pick.files.length)return;
+    queue=Array.from(pick.files);pick.value='';
+    if(queue.length>4){queue=[];early.textContent='最多选 4 张 · До 4 фото';return;}
+    early.textContent='已选 '+queue.length+' 张 · Выбрано '+queue.length;
+    deliver?.();
+  };
   let waiting;
   const message = (title, zh, ru, allowRetry = false) => {
     clearTimeout(waiting);
-    container.classList.remove('busy');
+    early.hidden=true;container.classList.remove('busy');
     meter.hidden=true;
     heading.textContent = title;
     note.textContent = zh;
@@ -114,6 +131,7 @@ form{gap:8px}input{border-radius:9px}
     if (btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').slice(0,43) !== fragment.slice(4)) return invalid();
     const key = await crypto.subtle.importKey('raw', Uint8Array.from(raw, c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
 
+    early.hidden=false;
     // A slow but progressing transfer should survive a weak connection.
     // A stalled stream gets one clean retry without using a cached error.
     const requests=new Map(),decoder=new TextDecoder();
@@ -127,14 +145,17 @@ form{gap:8px}input{border-radius:9px}
         return r?new Uint8Array(await r.arrayBuffer()):null;
       }).catch(()=>null);
     }
-    let bootStored;
+    let bootStored,bootFile;
+    const writes=new Map();
     function remember(file,bytes){
-      return local.then(async cache=>{
+      const saving=local.then(async cache=>{
         if(!cache)return false;
         await cache.put(new URL('files/'+file,base).href,
           new Response(bytes,{headers:{'Content-Type':'application/octet-stream'}}));
         return true;
-      }).catch(()=>false);
+       }).catch(()=>false);
+      writes.set(file,saving);
+      return saving;
     }
     // Storage can hang in some embedded browsers. Do not block first paint.
     async function lookup(file){
@@ -191,7 +212,7 @@ form{gap:8px}input{border-radius:9px}
             const plain=await crypto.subtle.decrypt({
               name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
             },key,bytes.subarray(12));
-            if(opening)bootStored=hit?true:remember(file,bytes);
+            if(opening){bootFile=file;bootStored=hit?true:remember(file,bytes);}
             else if(!hit&&name!=='room')remember(file,bytes);
             return plain;
           }catch(error){
@@ -285,9 +306,74 @@ form{gap:8px}input{border-radius:9px}
       }
       return new Blob([await read(name,variants[name]||media[name])],{type:'image/webp'});
     };
+    // Only the current 2D working set. Do not cache user photos, a
+    // decrypted page, the hash, duplicate two-view originals or 3D assets.
+    const offlineList=[
+      ...Object.entries(variants).filter(([name])=>name!=='room'),
+      ...Object.entries(media).filter(([name])=>name.startsWith('textiles/')||
+        /^thumbs\/(shirt|guipure|cascade|jabot|gilt)\.webp$/.test(name))
+    ];
+    const urlFor=file=>new URL('files/'+file,base).href;
+    const indexUrl=new URL('index.html',base).href;
+    async function inventory(){
+      const cache=await local;
+      if(!cache||!navigator.serviceWorker)throw Error('Storage unavailable');
+      const [keys,index]=await Promise.all([cache.keys(),cache.match(indexUrl)]);
+      const known=new Set(keys.map(r=>r.url));
+      const remaining=offlineList.filter(([,id])=>!known.has(urlFor(id)));
+      const total=offlineList.length;
+      const ready=!remaining.length&&known.has(urlFor(bootFile))&&
+        index?.headers.get('X-Monica-Entry')===entry&&
+        !!(await navigator.serviceWorker.getRegistration(base.href))?.active;
+      return {done:total-remaining.length,total,ready:!!ready,remaining};
+    }
+    if(navigator.serviceWorker&&window.isSecureContext&&'caches' in window){
+      window.studioOffline={
+        status:inventory,
+        async download(progress,signal){
+          const {remaining,total,done}=await inventory();
+          let count=done;
+          const take=async()=>{
+            while(remaining.length&&!signal.aborted){
+              const [name,id]=remaining.shift();
+              await read(name,id);
+              if(writes.has(id)&&!await writes.get(id))throw Error('Storage full');
+              progress({done:++count,total});
+            }
+          };
+          const jobs=await Promise.allSettled([take(),take()]);
+          if(jobs.some(j=>j.status==='rejected'))throw Error('Try again');
+          let result=await inventory();
+          if(!signal.aborted&&!result.ready&&result.done===total){
+            enableOffline().catch(()=>{});
+            for(let i=0;i<12&&!result.ready&&!signal.aborted;i++){
+              await new Promise(resolve=>setTimeout(resolve,250));
+              result=await inventory();
+            }
+          }
+          if(result.ready)window.primeStudioGallery();
+          return result;
+        }
+      };
+      // Data saver may suppress automatic gallery downloads. Still use an
+      // existing local copy, without starting a network request on a miss.
+      local.then(cache=>cache?.match(urlFor(variants.gallery))).then(r=>{
+        if(r&&!gallery)window.primeStudioGallery();
+      }).catch(()=>{});
+    }
     document.head.replaceChildren(...html.head.childNodes);
-    document.body.replaceChildren(...html.body.childNodes);
+    // Keep the native picker mounted during the swap, even if a photo
+    // chooser is still open on iOS. The authenticated app handles decoding.
+    for(const child of [...document.body.childNodes])if(child!==pick)child.remove();
+    document.body.append(...html.body.childNodes);
     for (const code of scripts)install(code);
+    deliver=()=>{
+      if(!queue.length||location.hash!==fragment||document.querySelector('dialog[open]'))return;
+      const files=queue;queue=[];
+      window.uploadFiles(files);
+    };
+    document.addEventListener('close',()=>setTimeout(deliver,0),true);
+    deliver();
     // An unavailable worker cannot prevent use of the online studio.
     async function enableOffline(){
       // A full disk must not replace a previously working offline entry.
