@@ -56,7 +56,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="92645ab676b1a71812ca8679a41099c7.bin" data-packed="7e45b9a9906fe54ff1207ace7aa71d8d.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="16c498b746fadfe0319d2792e746a17b.bin" data-packed="f15d3ddf1c69896c7ba5d7393124c683.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -389,8 +389,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
           if(jobs.some(j=>j.status==='rejected'))throw Error('Try again');
           let result=await inventory();
           if(!signal.aborted&&!result.ready&&result.done===total){
-            if(window.studioFirstPaint)enableOffline().catch(()=>{});
-    else window.addEventListener('studio-first-paint',()=>enableOffline().catch(()=>{}),{once:true});
+            enableOffline().catch(()=>{});
             for(let i=0;i<12&&!result.ready&&!signal.aborted;i++){
               await new Promise(resolve=>setTimeout(resolve,250));
               result=await inventory();
@@ -432,7 +431,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         type:'monica-ready',entry,packed,files:[...Object.values(media),...Object.values(variants)]
       });
     }
-    enableOffline().catch(()=>{});
+    // Do not start the worker's second index request during the first fitting.
+    if(window.studioFirstPaint)enableOffline().catch(()=>{});
+    else window.addEventListener('studio-first-paint',()=>enableOffline().catch(()=>{}),{once:true});
   } catch (error) {
     if (error.name === 'OperationError') invalid();
     else if(navigator.onLine===false){
