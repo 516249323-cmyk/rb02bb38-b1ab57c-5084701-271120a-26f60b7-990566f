@@ -56,7 +56,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="3ec04c13bacf386f19310272461856ed.bin" data-packed="9e41664bb83ffae44c7c771ec7893b21.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="92645ab676b1a71812ca8679a41099c7.bin" data-packed="7e45b9a9906fe54ff1207ace7aa71d8d.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -166,6 +166,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       try{return await Promise.race([cached(file),new Promise(resolve=>{timer=setTimeout(resolve,limit,null);})]);}
       finally{clearTimeout(timer);}
     }
+    const retried=new Set();
     async function transfer(file,attempt,opening){
       const controller=new AbortController();
       let idle;
@@ -176,7 +177,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       reset();
       const limit=setTimeout(()=>controller.abort(),150000);
       try{
-        const r=await fetch('./files/'+file,{
+        const r=await fetch('./files/'+file+(attempt||retried.has(file)?'?retry=1':''),{
           signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
           referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening?'high':'auto'
         });
@@ -231,7 +232,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         }
       })();
       requests.set(file,job);
-      try{return await job;}finally{requests.delete(file);}
+      try{return await job;}finally{if(requests.get(file)===job)requests.delete(file);}
     }
     async function unzip(bytes){
       const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -335,6 +336,11 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         })
         .catch(()=>{gallery=null;return null;});
     };
+    window.resetStudioRequest=name=>{
+      const id=variants[name]||media[name];
+      if(!id)return;
+      requests.delete(id);opening.delete(name);retried.add(id);
+    };
     window.readStudioAsset=async name=>{
       if(name.startsWith('thumbs/')&&gallery){
         const thumbs=await gallery;
@@ -383,7 +389,8 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
           if(jobs.some(j=>j.status==='rejected'))throw Error('Try again');
           let result=await inventory();
           if(!signal.aborted&&!result.ready&&result.done===total){
-            enableOffline().catch(()=>{});
+            if(window.studioFirstPaint)enableOffline().catch(()=>{});
+    else window.addEventListener('studio-first-paint',()=>enableOffline().catch(()=>{}),{once:true});
             for(let i=0;i<12&&!result.ready&&!signal.aborted;i++){
               await new Promise(resolve=>setTimeout(resolve,250));
               result=await inventory();
