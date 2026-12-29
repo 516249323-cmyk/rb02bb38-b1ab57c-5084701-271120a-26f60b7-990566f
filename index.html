@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-studio-release="61">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow, noimageindex">
@@ -56,7 +56,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="6a74df9748a4f27cb3ffbc7745b70a7c.bin" data-packed="fb0d2a72ab4a878d681bc0bcedbea1db.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="8597f882bf8aa3080a5e5d57f7db677d.bin" data-packed="b6486894bf7640d1141dc8fa3933175e.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -168,9 +168,20 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     }
     const retried=new Set();
     const received=new Map();
-    async function transfer(file,attempt,opening){
+    // One controller per in-flight image, independent of the offline pack.
+    const flights=new Map(),pinned=new Set();
+    function cancel(file){
+      const task=flights.get(file);
+      if(!task||pinned.has(file))return;
+      task.stale=true;
+      task.controller?.abort();
+      requests.delete(file);received.delete(file);
+      flights.delete(file);
+      return task.name;
+    }
+    async function transfer(file,attempt,opening,task){
       const jobForTransfer=requests.get(file);
-      const controller=new AbortController();
+      const controller=task.controller=new AbortController();
       let idle;
       const reset=()=>{
         clearTimeout(idle);
@@ -181,7 +192,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       try{
         const r=await fetch('./files/'+file+(attempt||retried.has(file)?'?retry=1':''),{
           signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
-          referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening?'high':'auto'
+          referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening||task.name.startsWith('display/')?'high':'auto'
         });
         if(!r.ok||r.status===206||/text\/html/i.test(r.headers.get('Content-Type')||''))throw Error('Unavailable');
         if(!r.body||typeof r.body.getReader!=='function'){
@@ -210,12 +221,15 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     async function read(name,file,opening=false){
       if(!/^[a-f0-9]{32}\.bin$/.test(file))throw Error('Invalid asset');
       if(requests.has(file))return requests.get(file);
+      const task={name};
+      flights.set(file,task);
       const job=(async()=>{
         for(let attempt=0;;attempt++){
           try{
             const hit=!attempt&&await (hints.get(file)||lookup(file));
             hints.delete(file);
-            const bytes=hit||await transfer(file,attempt,opening);
+            if(task.stale)throw Error('Selection changed');
+            const bytes=hit||await transfer(file,attempt,opening,task);
             if(bytes.length<29)throw Error('Incomplete file');
             const plain=await crypto.subtle.decrypt({
               name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
@@ -224,7 +238,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
             else if(!hit)remember(file,bytes);
             return plain;
           }catch(error){
-            if(attempt||navigator.onLine===false)throw error;
+            if(task.stale||attempt||navigator.onLine===false)throw error;
             if(opening){
               heading.textContent='网络不稳定，正在重试';
               russian.textContent='Повторяем загрузку…';
@@ -235,7 +249,10 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         }
       })();
       requests.set(file,job);
-      try{return await job;}finally{if(requests.get(file)===job){requests.delete(file);received.delete(file);}}
+      try{return await job;}finally{
+        if(flights.get(file)===task)flights.delete(file);
+        if(requests.get(file)===job){requests.delete(file);received.delete(file);}
+      }
     }
     async function unzip(bytes){
       const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -321,12 +338,34 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       const [,side,files]=key.split('/');
       for(const file of files.split(','))rackOf.set(side+'/'+file,key);
     }
+    function retire(unneeded){
+      const gone=[];
+      for(const [id,task] of flights){
+        const name=task.name;
+        if(!unneeded(name)||!cancel(id))continue;
+        opening.delete(name);
+        if(name.startsWith('display/'))racks.delete(name);
+        gone.push(name);
+      }
+      return gone;
+    }
+    window.studioFocus=(file,side)=>{
+      const face=side?'back/':'front/';
+      const keep=new Set([file,'photo-'+file].flatMap(x=>[x,face+x,rackOf.get(face+x)]));
+      if(side&&(file==='guipure.webp'||file==='cascade.webp'))keep.add('front/'+file);
+      return retire(name=>!keep.has(name)&&(/^(?:front|back|display)\//.test(name)||!name.includes('/')&&name.endsWith('.webp')));
+    };
+    window.studioFabric=id=>retire(name=>name.startsWith('textiles/')&&name!=='textiles/'+id+'.webp');
     window.studioDisplay=async (side,file)=>{
       const key=rackOf.get((side?'back/':'front/')+file);
       if(!key)return;
       if(!racks.has(key)){
         if(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType)||navigator.onLine===false)return;
-        racks.set(key,read(key,variants[key]).then(unpack).catch(()=>{racks.delete(key);return null;}));
+        const pending=read(key,variants[key]).then(unpack).catch(()=>{
+          if(racks.get(key)===pending)racks.delete(key);
+          return null;
+        });
+        racks.set(key,pending);
       }
       return (await racks.get(key))?.[file];
     };
@@ -337,7 +376,8 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     window.resetStudioRequest=name=>{
       const id=variants[name]||media[name];
       if(!id)return;
-      requests.delete(id);received.delete(id);opening.delete(name);retried.add(id);
+      if(pinned.has(id))return;
+      cancel(id);requests.delete(id);received.delete(id);opening.delete(name);retried.add(id);
     };
     window.readStudioAsset=async name=>{
       if(name.startsWith('thumbs/')&&gallery){
@@ -378,7 +418,8 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
           const take=async()=>{
             while(remaining.length&&!signal.aborted){
               const [name,id]=remaining.shift();
-              await read(name,id);
+              pinned.add(id);
+              try{await read(name,id);}finally{pinned.delete(id);}
               if(writes.has(id)&&!await writes.get(id))throw Error('Storage full');
               progress({done:++count,total});
             }
@@ -429,6 +470,37 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         type:'monica-ready',entry,packed,files:[...Object.values(media),...Object.values(variants)]
       });
     }
+    // A restored in-app tab may have an older shell. A public manifest
+    // check never carries the private fragment. Never reload over an edit.
+    let checked=0;
+    async function checkVersion(){
+      if(document.hidden||navigator.onLine===false||location.hash!==fragment||
+         Date.now()-checked<60000||document.getElementById('openUpdate'))return;
+      checked=Date.now();
+      const c=new AbortController(),timer=setTimeout(()=>c.abort(),6000);
+      try{
+        const r=await fetch(new URL('index.html?check='+Math.floor(checked/300000),base),{
+          cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal});
+        if(!r.ok)return;
+        const html=await r.text(),next=html.match(/data-entry="([a-f0-9]{32}\.bin)" data-packed=/)?.[1];
+        if(!next||next===entry||!html.includes('data-studio-release='))return;
+        const current=Number(document.documentElement.dataset.studioRelease);
+        const release=Number(html.match(/data-studio-release="(\d+)"/)?.[1]);
+        if(!release||!current||release<=current||document.getElementById('openUpdate'))return;
+        const button=document.createElement('button');
+        button.id='openUpdate';button.type='button';
+        button.textContent=document.documentElement.lang==='ru'?'Открыть обновление':'在新窗口打开新版';
+        button.onclick=()=>{
+          const to=new URL(location.href);
+          to.searchParams.set('rev',String(release));
+          window.open(to.href,'_blank','noopener,noreferrer');
+        };
+        document.querySelector('#stage').append(button);
+      }catch{}finally{clearTimeout(timer);}
+    }
+    window.addEventListener('pageshow',e=>{if(e.persisted)checkVersion();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion();});
+    window.addEventListener('online',()=>{checked=0;checkVersion();});
     // Do not start the worker's second index request during the first fitting.
     if(window.studioFirstPaint)enableOffline().catch(()=>{});
     else window.addEventListener('studio-first-paint',()=>enableOffline().catch(()=>{}),{once:true});

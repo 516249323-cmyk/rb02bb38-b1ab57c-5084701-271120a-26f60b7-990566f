@@ -40,19 +40,25 @@ self.addEventListener('message',event=>{
 async function navigate(request){
   // Include the small public HTML body in the deadline. Some connections
   // return headers immediately and then stall or send an empty gateway page.
-  const network=fetch(request,{cache:'no-cache'}).then(async response=>{
+  const explicit=new URL(request.url).searchParams.has('rev');
+  const network=fetch(request,{cache:'no-store'}).then(async response=>{
     const text=response.status===200?await response.clone().text():'';
     return {response,valid:/data-entry="[a-f0-9]{32}\.bin" data-packed="[a-f0-9]{32}\.bin"/.test(text)&&text.includes('</html>')};
   }).catch(()=>null);
   // A manual reload gives a slow connection more time to reach the newest
   // build. A connection failure uses the last opened version immediately.
-  const limit=['reload','no-cache'].includes(request.cache)?12000:4000;
+  const limit=explicit||['reload','no-cache'].includes(request.cache)?12000:4000;
   let timer;
   const first=await Promise.race([network,new Promise(resolve=>{timer=setTimeout(resolve,limit,null);})]);
   clearTimeout(timer);
   if(first?.valid)return first.response;
   const saved=await caches.match(index,{cacheName}).catch(()=>null);
-  return saved||(await network)?.response||Response.error();
+  if(saved){
+    // A slow first navigation may open the offline copy. Let the next
+    // visit fetch the upgrade, without deleting any user data.
+    return saved;
+  }
+  return (await network)?.response||Response.error();
 }
 self.addEventListener('fetch',event=>{
   const r=event.request;
