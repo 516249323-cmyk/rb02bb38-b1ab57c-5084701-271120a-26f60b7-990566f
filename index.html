@@ -56,7 +56,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="4fe0ce7edaeaf50c39f5ae193adc71b2.bin" data-packed="fba98b8b9d7f52be8e3e0a4575e85ff7.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="6a74df9748a4f27cb3ffbc7745b70a7c.bin" data-packed="fb0d2a72ab4a878d681bc0bcedbea1db.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -167,7 +167,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       finally{clearTimeout(timer);}
     }
     const retried=new Set();
+    const received=new Map();
     async function transfer(file,attempt,opening){
+      const jobForTransfer=requests.get(file);
       const controller=new AbortController();
       let idle;
       const reset=()=>{
@@ -194,6 +196,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
           if(done)break;
           if(!value.length)continue;
           reset();
+          if(requests.get(file)===jobForTransfer)received.set(file,performance.now());
           length+=value.length;
           chunks.push(value);
           if(opening)progress(length,size);
@@ -210,7 +213,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       const job=(async()=>{
         for(let attempt=0;;attempt++){
           try{
-            const hit=!attempt&&name!=='room'&&await (hints.get(file)||lookup(file));
+            const hit=!attempt&&await (hints.get(file)||lookup(file));
             hints.delete(file);
             const bytes=hit||await transfer(file,attempt,opening);
             if(bytes.length<29)throw Error('Incomplete file');
@@ -218,7 +221,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
               name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(name)
             },key,bytes.subarray(12));
             if(opening){bootFile=file;bootStored=hit?true:remember(file,bytes);}
-            else if(!hit&&name!=='room')remember(file,bytes);
+            else if(!hit)remember(file,bytes);
             return plain;
           }catch(error){
             if(attempt||navigator.onLine===false)throw error;
@@ -232,7 +235,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         }
       })();
       requests.set(file,job);
-      try{return await job;}finally{if(requests.get(file)===job)requests.delete(file);}
+      try{return await job;}finally{if(requests.get(file)===job){requests.delete(file);received.delete(file);}}
     }
     async function unzip(bytes){
       const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -292,54 +295,49 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       script.textContent=code;
       document.body.append(script);
     };
-    // Fetch the unchanged room scripts only when the user asks to open it.
-    if(!files['room-page.js']&&variants.room){
-      const button=html.getElementById('launchRoom');
-      let pending=false;
-      button.addEventListener('click',async event=>{
-        if(window.monicaRoomPage)return;
-        event.stopImmediatePropagation();
-        if(pending)return;
-        pending=true;button.setAttribute('aria-busy','true');
-        const feedback=document.getElementById('toast');
-        const ru=document.documentElement.lang==='ru';
-        feedback.textContent=ru?'Загружаем 3D…':'正在加载 3D…';
-        feedback.hidden=false;
-        try{
-          const modules=await unzip(await read('room',variants.room));
-          for(const file of ['room-engine.js','room-mesh.js','room-view.js','room-page.js'])install(modules[file]);
-          if(!window.monicaRoomPage)throw Error('Room unavailable');
-          feedback.hidden=true;
-          button.click();
-        }catch{
-          feedback.hidden=false;
-          feedback.textContent=ru?'Нажмите 3D ещё раз':'3D 加载失败，请再点一次 3D';
-          setTimeout(()=>{feedback.hidden=true;},4000);
-        }finally{pending=false;button.removeAttribute('aria-busy');}
-      },true);
-    }
     window.localAssets = swatches;
     window.studioQuick=quick;
+    function unpack(data){
+      const bytes=new Uint8Array(data),split=bytes.indexOf(10);
+      if(split<0)return JSON.parse(decoder.decode(data));
+      let offset=split+1;
+      const images={};
+      for(const [name,n] of JSON.parse(decoder.decode(bytes.subarray(0,split)))){
+        images[name]=new Blob([bytes.subarray(offset,offset+n)],{type:'image/webp'});
+        offset+=n;
+      }
+      return images;
+    }
     let gallery;
     window.primeStudioGallery=()=>{
-      if(!gallery)gallery=read('gallery',variants.gallery)
-        .then(data=>{
-          const bytes=new Uint8Array(data),split=bytes.indexOf(10);
-          if(split<0)return JSON.parse(decoder.decode(data));
-          let offset=split+1;
-          const images={};
-          for(const [name,n] of JSON.parse(decoder.decode(bytes.subarray(0,split)))){
-            images[name]=new Blob([bytes.subarray(offset,offset+n)],{type:'image/webp'});
-            offset+=n;
-          }
-          return images;
-        })
+      if(!gallery)gallery=read('gallery',variants.gallery).then(unpack)
         .catch(()=>{gallery=null;return null;});
+    };
+    // Share in-flight transfers and compressed blobs. Decode only the
+    // selected style, without retaining another collection of bitmaps.
+    const rackOf=new Map(),racks=new Map();
+    for(const key of Object.keys(variants)){
+      if(!key.startsWith('display/'))continue;
+      const [,side,files]=key.split('/');
+      for(const file of files.split(','))rackOf.set(side+'/'+file,key);
+    }
+    window.studioDisplay=async (side,file)=>{
+      const key=rackOf.get((side?'back/':'front/')+file);
+      if(!key)return;
+      if(!racks.has(key)){
+        if(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType)||navigator.onLine===false)return;
+        racks.set(key,read(key,variants[key]).then(unpack).catch(()=>{racks.delete(key);return null;}));
+      }
+      return (await racks.get(key))?.[file];
+    };
+    window.studioIdleTime=name=>{
+      const last=received.get(variants[name]);
+      return last===undefined?Infinity:performance.now()-last;
     };
     window.resetStudioRequest=name=>{
       const id=variants[name]||media[name];
       if(!id)return;
-      requests.delete(id);opening.delete(name);retried.add(id);
+      requests.delete(id);received.delete(id);opening.delete(name);retried.add(id);
     };
     window.readStudioAsset=async name=>{
       if(name.startsWith('thumbs/')&&gallery){
@@ -351,9 +349,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       return new Blob([await job],{type:'image/webp'});
     };
     // Only the current 2D working set. Do not cache user photos, a
-    // decrypted page, the hash, duplicate two-view originals or 3D assets.
+    // decrypted page, the hash or duplicate two-view originals.
     const offlineList=[
-      ...Object.entries(variants).filter(([name])=>name!=='room'),
+      ...Object.entries(variants).filter(([name])=>!name.startsWith('display/')),
       ...Object.entries(media).filter(([name])=>name.startsWith('textiles/')||
         /^thumbs\/(shirt|guipure|cascade|jabot|gilt)\.webp$/.test(name))
     ];
