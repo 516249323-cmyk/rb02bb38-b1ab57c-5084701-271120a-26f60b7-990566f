@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-studio-release="63">
+<html lang="ru" data-studio-release="64">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow, noimageindex">
@@ -58,7 +58,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
 <label for="startInput" id="startFabric" role="button" tabindex="0" hidden>Выбрать фото ткани</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="824fa70665d61947241293e709fff08b.bin" data-packed="93d8497280173080edae6faafd93fb00.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="3a9e0a9d36af14da3f4e043f3971754e.bin" data-packed="2b34452eac88efa2c438ffddb1551bae.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
@@ -226,10 +226,12 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       try{
         const r=await fetch('./files/'+file+(attempt||retried.has(file)?'?retry=1':''),{
           signal:controller.signal,credentials:'same-origin',mode:'same-origin',redirect:'error',
-          referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening||task.name.startsWith('display/')?'high':'auto'
+          referrerPolicy:'no-referrer',cache:attempt?'reload':'force-cache',priority:opening||(!pinned.has(file)&&/^(display|front|back)\//.test(task.name))?'high':'auto'
         });
         if(!r.ok||r.status===206||/text\/html/i.test(r.headers.get('Content-Type')||''))throw Error('Unavailable');
         if(!r.body||typeof r.body.getReader!=='function'){
+          // A buffered response can report headers but no chunk events.
+          if(requests.get(file)===jobForTransfer)received.set(file,performance.now());
           clearTimeout(idle);
           return new Uint8Array(await r.arrayBuffer());
         }
@@ -252,7 +254,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
         return bytes;
       }finally{clearTimeout(idle);clearTimeout(limit);}
     }
-    async function read(name,file,opening=false){
+    async function read(name,file,opening=false,once=false){
       if(!/^[a-f0-9]{32}\.bin$/.test(file))throw Error('Invalid asset');
       if(requests.has(file))return requests.get(file);
       const task={name};
@@ -272,7 +274,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
             else if(!hit)remember(file,bytes);
             return plain;
           }catch(error){
-            if(task.stale||attempt||navigator.onLine===false)throw error;
+            if(task.stale||attempt||once||navigator.onLine===false)throw error;
             if(opening){
               titles=['网络不稳定，正在重试','Повторяем загрузку…'];notes=['',''];renderEntry();meter.removeAttribute('value');
             }
@@ -400,7 +402,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       return (await racks.get(key))?.[file];
     };
     window.studioIdleTime=name=>{
-      const last=received.get(variants[name]);
+      const last=received.get(variants[name]||media[name]);
       return last===undefined?Infinity:performance.now()-last;
     };
     window.resetStudioRequest=name=>{
@@ -409,12 +411,12 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       if(pinned.has(id))return;
       cancel(id);requests.delete(id);received.delete(id);opening.delete(name);retried.add(id);
     };
-    window.readStudioAsset=async name=>{
+    window.readStudioAsset=async (name,{once=false}={})=>{
       if(name.startsWith('thumbs/')&&gallery){
         const thumbs=await gallery;
         if(thumbs&&thumbs[name])return thumbs[name];
       }
-      const job=opening.get(name)||read(name,variants[name]||media[name]);
+      const job=opening.get(name)||read(name,variants[name]||media[name],false,once);
       opening.delete(name);
       return new Blob([await job],{type:'image/webp'});
     };
