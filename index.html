@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-studio-release="61">
+<html lang="ru" data-studio-release="62">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow, noimageindex">
@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f8f8f7">
 <link rel="icon" href="data:,">
-<title>专属链接 · Доступ по ссылке</title>
+<title>Примерка тканей · MONICA MAGNI</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f8f7;min-height:100svh;display:grid;place-items:center;padding:24px;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#111}
@@ -36,31 +36,63 @@ body{background:radial-gradient(ellipse at 50% 33%,#fffefa,#f2eee6);color:#28292
 #brand:after{content:"";display:block;width:24px;border-top:1px solid #b59a77;margin:20px auto 0}
 #startFabric{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;padding:14px 22px;border-radius:6px;font-size:14px;background:#193f36;color:white;margin:24px 0 0;min-width:250px}
 main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
+#entryLanguage{position:fixed;top:max(8px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));margin:0;min-width:48px;min-height:42px;padding:6px 12px;color:#193f36;background:#fffdf9;border:1px solid #cbcfc5;font-size:15px}
 </style>
 </head>
 <body>
+<button id="entryLanguage" type="button" lang="zh-CN">中文</button>
 <main role="status">
 <div id="brand">MONICA MAGNI</div>
 <svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
 <rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
-<h1>请使用专属链接打开</h1>
+<h1>Вход по ссылке</h1>
 <progress hidden></progress>
-<p>请向分享人索取完整链接，包含 # 后面的部分。</p>
-<small lang="ru">Попросите отправителя прислать полную ссылку, включая часть после знака #.</small>
-<button type="button" hidden>重试 · Повторить</button>
+<p>Вставьте полную ссылку, включая часть после знака #.</p>
+
+<button type="button" hidden>Повторить</button>
 <form hidden autocomplete="off">
-<input aria-label="粘贴完整链接 · Вставьте ссылку" placeholder="粘贴完整链接 · Ссылка" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="1024" required>
-<button type="submit">打开 · Открыть</button>
+<input aria-label="Вставьте полную ссылку" placeholder="Полная ссылка" type="text" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="1024" required>
+<button type="submit">Открыть</button>
 </form>
-<noscript>请开启 JavaScript。 Включите JavaScript.</noscript>
-<label for="startInput" id="startFabric" role="button" tabindex="0" hidden>选择面料照片 · Выбрать ткань</label>
+<noscript>Включите JavaScript.</noscript>
+<label for="startInput" id="startFabric" role="button" tabindex="0" hidden>Выбрать фото ткани</label>
 </main>
 <input hidden type="file" id="startInput" multiple accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif">
-<script data-entry="8597f882bf8aa3080a5e5d57f7db677d.bin" data-packed="b6486894bf7640d1141dc8fa3933175e.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
+<script data-entry="05e6150a865060caf5d7c61571119b05.bin" data-packed="fee2bdbcab0fe77b3f565a7894ce1091.bin" data-start="db09059824b84b49cd4a5afa839b3dc8.bin a9e853d26f671c69b61548b6967cde55.bin">'use strict';
 (async () => {
   const {entry,packed,start} = document.currentScript.dataset;
   const fragment = location.hash;
-  const [heading, note, russian, retry] = document.querySelectorAll('main h1, main p, main small, main button');
+  const [heading, note, retry] = document.querySelectorAll('main h1, main p, main button');
+  const switcher=document.getElementById('entryLanguage');
+  const preference='monica-magni.fabric-studio.lang';
+  let chinese=false;
+  try { chinese=localStorage.getItem(preference+'.choice')==='zh'; } catch {}
+  let titles=['请使用专属链接打开','Вход по ссылке'];
+  let notes=['请粘贴完整链接，包含 # 后面的部分。','Вставьте полную ссылку, включая часть после знака #.'];
+  let photoPrompt=['选择面料照片','Выбрать фото ткани'];
+  const translate=pair=>pair[chinese?0:1];
+  function renderEntry(){
+    window.studioEntryLanguage=chinese?'zh':'ru';
+    document.documentElement.lang=chinese?'zh-CN':'ru';
+    document.title=translate(['面料试衣台 · MONICA MAGNI','Примерка тканей · MONICA MAGNI']);
+    switcher.lang=chinese?'ru':'zh-CN';
+    switcher.textContent=chinese?'Русский':'中文';
+    form.querySelector('input').placeholder=translate(['粘贴完整链接','Полная ссылка']);
+    form.querySelector('input').setAttribute('aria-label',translate(['粘贴完整链接','Вставьте полную ссылку']));
+    form.querySelector('button').textContent=translate(['打开','Открыть']);
+    heading.textContent=translate(titles);
+    note.textContent=translate(notes);
+    retry.textContent=translate(['重试','Повторить']);
+    early.textContent=translate(photoPrompt);
+  }
+  switcher.onclick=()=>{
+    chinese=!chinese;
+    renderEntry();
+    try{
+      localStorage.setItem(preference+'.choice',window.studioEntryLanguage);
+      localStorage.setItem(preference,window.studioEntryLanguage);
+    } catch {}
+  };
   const container=document.querySelector('main');
   const meter=container.querySelector('progress');
   const early=document.getElementById('startFabric'),pick=document.getElementById('startInput');
@@ -69,18 +101,18 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
   pick.onchange=()=>{
     if(!pick.files.length)return;
     queue=Array.from(pick.files);pick.value='';
-    if(queue.length>4){queue=[];early.textContent='最多选 4 张 · До 4 фото';return;}
-    early.textContent='已选 '+queue.length+' 张 · Выбрано '+queue.length;
+    if(queue.length>4){queue=[];photoPrompt=['最多选 4 张','Не более 4 фото'];renderEntry();return;}
+    photoPrompt=['已选 '+queue.length+' 张','Фото выбрано: '+queue.length];renderEntry();
     deliver?.();
   };
   let waiting;
-  const message = (title, zh, ru, allowRetry = false) => {
+  const message = (zhTitle, ruTitle, zh, ru, allowRetry = false) => {
     clearTimeout(waiting);
     early.hidden=true;container.classList.remove('busy');
     meter.hidden=true;
-    heading.textContent = title;
-    note.textContent = zh;
-    russian.textContent = ru;
+    titles=[zhTitle,ruTitle];
+    notes=[zh,ru];
+    renderEntry();
     retry.hidden = !allowRetry;
   };
   retry.onclick = () => location.reload();
@@ -92,6 +124,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
   window.addEventListener('hashchange', checkLink);
   window.addEventListener('pageshow', checkLink);
   const form = document.querySelector('main form');
+  renderEntry();
   form.onsubmit = event => {
     event.preventDefault();
     const field = form.querySelector('input');
@@ -102,14 +135,14 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     if (next === location.hash) location.reload();
     else location.replace(next);
   };
-  const invalid = () => { form.hidden = false; message('专属链接无效', '请检查链接是否完整，或向分享人索取新链接。', 'Проверьте ссылку или запросите новую у отправителя.'); };
+  const invalid = () => { form.hidden = false; message('专属链接无效','Ссылка недействительна', '请检查链接是否完整，或向分享人索取新链接。', 'Проверьте ссылку или запросите новую у отправителя.'); };
   if (!fragment) { form.hidden = false; return; }
   if (!/^#v1\.[\w-]{43}$/.test(fragment)) return invalid();
   if (!window.crypto?.subtle) {
-    message('请在浏览器中打开', '请复制完整链接，使用新版 Safari 或 Chrome 打开。', 'Откройте полную ссылку в обновлённом Safari или Chrome.');
+    message('请在浏览器中打开','Откройте ссылку в браузере', '请复制完整链接，使用新版 Safari 或 Chrome 打开。', 'Откройте полную ссылку в обновлённом Safari или Chrome.');
     return;
   }
-  message('正在打开试衣台', '正在连接…', 'Загружаем примерочную…');
+  message('正在打开试衣台','Загружаем примерочную…','正在连接…','Подключаемся…');
   container.classList.add('busy');
   meter.hidden=false;
   function watchTransfer(){
@@ -123,8 +156,9 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
     watchTransfer();
     if(size>0){meter.max=size;meter.value=Math.min(size,loaded);}
     else meter.removeAttribute('value');
-    note.textContent=size>0 ? '已加载 '+Math.min(100,Math.floor(loaded*100/size))+'%' :
-      '已加载 '+Math.round(loaded/1024)+' KB';
+    const value=size>0?Math.min(100,Math.floor(loaded*100/size)):Math.round(loaded/1024);
+    notes=['已加载 '+value+(size>0?'%':' KB'),'Загружено '+value+(size>0?' %':' КБ')];
+    note.textContent=translate(notes);
   }
   try {
     const raw = atob(fragment.slice(4).replace(/-/g, '+').replace(/_/g, '/') + '=');
@@ -240,9 +274,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
           }catch(error){
             if(task.stale||attempt||navigator.onLine===false)throw error;
             if(opening){
-              heading.textContent='网络不稳定，正在重试';
-              russian.textContent='Повторяем загрузку…';
-              meter.removeAttribute('value');note.textContent='';
+              titles=['网络不稳定，正在重试','Повторяем загрузку…'];notes=['',''];renderEntry();meter.removeAttribute('value');
             }
             await new Promise(resolve=>setTimeout(resolve,450));
           }
@@ -273,9 +305,7 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
       }
       catch(error){
         if(error.name==='OperationError')throw error;
-        heading.textContent='正在切换到备用版本';
-        russian.textContent='Загружаем резервную версию…';
-        meter.removeAttribute('value');note.textContent='';
+        titles=['正在切换到备用版本','Загружаем резервную версию…'];notes=['',''];renderEntry();meter.removeAttribute('value');
       }
     }
     if(!payload)payload=JSON.parse(decoder.decode(await read('studio',entry,true)));
@@ -507,10 +537,10 @@ main.busy small{color:#6f706b}progress{height:3px;margin:18px auto 9px}
   } catch (error) {
     if (error.name === 'OperationError') invalid();
     else if(navigator.onLine===false){
-      message('网络已断开','连接恢复后会自动重试。','Загрузка продолжится при появлении сети.',true);
+      message('网络已断开','Нет подключения к сети','连接恢复后会自动重试。','Загрузка продолжится при появлении сети.',true);
       window.addEventListener('online',()=>{if(container.isConnected&&location.hash===fragment)location.reload();},{once:true});
     }
-    else message('暂时无法打开', '请检查网络后重试。', 'Проверьте соединение и попробуйте ещё раз.', true);
+    else message('暂时无法打开','Не удалось открыть примерочную', '请检查网络后重试。', 'Проверьте соединение и попробуйте ещё раз.', true);
   }
 })();
 </script>
